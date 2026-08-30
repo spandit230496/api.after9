@@ -1,67 +1,77 @@
-version: '3.8'
-
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: after9_postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: after9_user
-      POSTGRES_PASSWORD: after9_password
-      POSTGRES_DB: after9_db
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U after9_user -d after9_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
 
   redis:
     image: redis:7-alpine
     container_name: after9_redis
     restart: unless-stopped
+
     ports:
       - "6379:6379"
+
     volumes:
       - redis_data:/data
+
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 5s
       retries: 5
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    container_name: after9_elasticsearch
+    restart: unless-stopped
+
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
 
   api:
     build: .
     container_name: after9_api
     restart: unless-stopped
+
     ports:
-      - "5000:5000"
+      - "5001:5000"
+
     environment:
       PORT: 5000
       NODE_ENV: development
       API_PREFIX: /api/v1
-      DATABASE_URL: postgresql://after9_user:after9_password@postgres:5432/after9_db?schema=public
+
       REDIS_URL: redis://redis:6379
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+
       JWT_ACCESS_SECRET: after9_jwt_access_secret_super_secure_key_2026_dev
       JWT_ACCESS_EXPIRES_IN: 15m
+
       JWT_REFRESH_SECRET: after9_jwt_refresh_secret_super_secure_key_2026_dev
       JWT_REFRESH_EXPIRES_IN: 30d
+
       OTP_EXPIRY_SECONDS: 300
       OTP_MOCK_ENABLED: "true"
       OTP_MOCK_CODE: "123456"
+
       OPERATING_HOURS_START: "21:00"
       OPERATING_HOURS_END: "06:00"
+
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
         condition: service_healthy
+      elasticsearch:
+        condition: service_started
+
     volumes:
       - ./uploads:/app/uploads
 
 volumes:
-  postgres_data:
   redis_data:
+  elasticsearch_data:

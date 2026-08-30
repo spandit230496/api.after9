@@ -19,4 +19,31 @@ export class UserController {
       next(err);
     }
   }
+
+  static async listUsers(req, res, next) {
+    try {
+      const users = await UserService.listUsers(req.query.role);
+      return ApiResponse.success(res, users);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async createUser(req, res, next) {
+    try {
+      const created = await UserService.createUser(req.body);
+      return ApiResponse.created(res, created);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async updateUser(req, res, next) {
+    try {
+      const updated = await UserService.updateUserById(req.params.id, req.body);
+      return ApiResponse.success(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  }
 }

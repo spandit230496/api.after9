@@ -17,6 +17,7 @@ router.use(authenticate);
 router.post('/', idempotencyMiddleware(86400), validate(createOrderSchema), OrderController.createOrder);
 router.get('/', validate(listOrdersSchema), OrderController.listOrders);
 router.get('/:id', validate(orderIdParamSchema), OrderController.getOrderById);
+router.patch('/:id/status', OrderController.updateStatus);
 router.post('/:id/cancel', validate(cancelOrderSchema), OrderController.cancelOrder);
 
 export default router;

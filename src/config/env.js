@@ -13,7 +13,7 @@ export const config = {
 
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET || 'dev_secret_jwt_access_after9',
-    accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
+    accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '7d',
     refreshSecret: process.env.JWT_REFRESH_SECRET || 'dev_secret_jwt_refresh_after9',
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
   },

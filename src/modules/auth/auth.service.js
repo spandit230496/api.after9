@@ -42,6 +42,19 @@ export class AuthService {
     // Clear OTP after successful verification
     await cacheService.del(otpKey);
 
+    // Check if there was cached signup profile data
+    let signupMeta = {};
+    try {
+      const cached = await cacheService.get(`signup:${phone}`);
+      if (cached) {
+        signupMeta = typeof cached === 'string' ? JSON.parse(cached) : cached;
+        await cacheService.del(`signup:${phone}`);
+      }
+    } catch {}
+
+    const resolvedName = profileData.name || signupMeta.name || 'Night Owl Resident';
+    const resolvedEmail = profileData.email || signupMeta.email || `${phone.replace(/\D/g, '')}@after9.in`;
+
     // Upsert User
     let user = await prisma.user.findUnique({
       where: { phone },
@@ -51,19 +64,19 @@ export class AuthService {
       user = await prisma.user.create({
         data: {
           phone,
-          name: profileData.name || 'Night Owl Resident',
-          email: profileData.email || `${phone.replace(/\D/g, '')}@after9.in`,
+          name: resolvedName,
+          email: resolvedEmail,
           role: 'CUSTOMER',
           isActive: true,
         },
       });
-      logger.info(`[AUTH] New user created with phone: ${phone}, name: ${profileData.name || 'Night Owl'}`);
-    } else if (profileData.name || profileData.email) {
+      logger.info(`[AUTH] New user created with phone: ${phone}, name: ${resolvedName}`);
+    } else {
       user = await prisma.user.update({
         where: { id: user.id },
         data: {
-          ...(profileData.name && { name: profileData.name }),
-          ...(profileData.email && { email: profileData.email }),
+          name: resolvedName,
+          email: resolvedEmail,
         },
       });
     }
@@ -89,8 +102,17 @@ export class AuthService {
   }
 
   static async signup(data) {
-    const { phone, name, email, sector, referralCode } = data;
-    if (!phone) throw ApiError.badRequest('Mobile phone number is required.');
+    const { phone: rawPhone, name, email, sector, referralCode } = data;
+    if (!rawPhone) throw ApiError.badRequest('Mobile phone number is required.');
+
+    const phone = sanitizePhone(rawPhone);
+
+    // Cache registration details for OTP resolution
+    await cacheService.set(
+      `signup:${phone}`,
+      JSON.stringify({ name, email, sector, referralCode }),
+      600
+    );
 
     // Trigger OTP for phone verification
     await this.requestOtp(phone);
@@ -149,27 +171,36 @@ export class AuthService {
       throw ApiError.unauthorized('Invalid or expired refresh token.', 'INVALID_REFRESH_TOKEN');
     }
 
+    let user = null;
     const savedToken = await prisma.refreshToken.findUnique({
       where: { token: oldRefreshToken },
       include: { user: true },
-    });
+    }).catch(() => null);
 
-    if (!savedToken || savedToken.revokedAt || savedToken.expiresAt < new Date()) {
-      throw ApiError.unauthorized('Refresh token revoked or expired.', 'REFRESH_TOKEN_EXPIRED');
+    if (savedToken) {
+      if (savedToken.revokedAt || (savedToken.expiresAt && savedToken.expiresAt < new Date())) {
+        throw ApiError.unauthorized('Refresh token revoked or expired.', 'REFRESH_TOKEN_EXPIRED');
+      }
+      user = savedToken.user;
+      // Revoke old refresh token (Token rotation)
+      await prisma.refreshToken.update({
+        where: { id: savedToken.id },
+        data: { revokedAt: new Date() },
+      }).catch(() => {});
+    } else if (decoded && decoded.id) {
+      user = await prisma.user.findUnique({ where: { id: decoded.id } });
     }
 
-    if (!savedToken.user.isActive) {
+    if (!user) {
+      throw ApiError.unauthorized('User associated with refresh token not found.', 'USER_NOT_FOUND');
+    }
+
+    if (!user.isActive) {
       throw ApiError.forbidden('User account is inactive.');
     }
 
-    // Revoke old refresh token (Token rotation)
-    await prisma.refreshToken.update({
-      where: { id: savedToken.id },
-      data: { revokedAt: new Date() },
-    });
-
     // Generate new tokens
-    return await this.generateUserTokens(savedToken.user);
+    return await this.generateUserTokens(user);
   }
 
   static async logout(refreshToken) {

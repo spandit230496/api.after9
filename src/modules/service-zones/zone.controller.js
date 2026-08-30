@@ -23,4 +23,13 @@ export class ServiceZoneController {
       next(err);
     }
   }
+
+  static async createZone(req, res, next) {
+    try {
+      const created = await ServiceZoneService.createZone(req.body);
+      return ApiResponse.created(res, created);
+    } catch (err) {
+      next(err);
+    }
+  }
 }

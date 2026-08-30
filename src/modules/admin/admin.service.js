@@ -98,9 +98,9 @@ export class AdminService {
     if (serviceZoneId) where.serviceZoneId = serviceZoneId;
     if (search) {
       where.OR = [
-        { orderNumber: { contains: search, mode: 'insensitive' } },
+        { orderNumber: { contains: search } },
         { user: { phone: { contains: search } } },
-        { user: { name: { contains: search, mode: 'insensitive' } } },
+        { user: { name: { contains: search } } },
       ];
     }
 

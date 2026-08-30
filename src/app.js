@@ -26,6 +26,7 @@ import deliveryRoutes from './modules/delivery/delivery.routes.js';
 import inspectionRoutes from './modules/inspection/inspection.routes.js';
 import returnRoutes from './modules/returns/return.routes.js';
 import uploadRoutes from './modules/uploads/upload.routes.js';
+import inventoryRoutes from './modules/inventory/inventory.routes.js';
 import adminRoutes from './modules/admin/admin.routes.js';
 
 const app = express();
@@ -45,23 +46,39 @@ app.use(apiRateLimiter);
 // Static uploads serving
 app.use('/uploads', express.static(path.resolve(config.upload.dir)));
 
+import { prisma } from './config/db.js';
+import { isRedisConnected } from './config/redis.js';
+import { isElasticsearchConnected } from './config/elasticsearch.js';
+
 // Health check endpoints
-app.get('/health', (req, res) => {
-  return ApiResponse.success(res, {
-    status: 'UP',
-    platform: 'AFTER 9 Backend API',
+const getHealthStatus = async () => {
+  let dbStatus = 'disconnected';
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    dbStatus = 'connected';
+  } catch (e) {
+    dbStatus = 'error: ' + e.message;
+  }
+
+  return {
+    status: dbStatus === 'connected' ? 'healthy' : 'degraded',
+    platform: 'AFTER 9 Night-Commerce Backend API',
+    database: dbStatus,
+    redis: isRedisConnected ? 'connected' : 'fallback (in-memory cache)',
+    elasticsearch: isElasticsearchConnected ? 'connected' : 'fallback (in-memory fuzzy search)',
     version: '1.0.0',
     timestamp: new Date().toISOString(),
-  });
+  };
+};
+
+app.get('/health', async (req, res) => {
+  const health = await getHealthStatus();
+  return res.status(health.status === 'healthy' ? 200 : 503).json({ success: true, data: health });
 });
 
-app.get(`${config.apiPrefix}/health`, (req, res) => {
-  return ApiResponse.success(res, {
-    status: 'UP',
-    platform: 'AFTER 9 Backend API',
-    version: '1.0.0',
-    timestamp: new Date().toISOString(),
-  });
+app.get(`${config.apiPrefix}/health`, async (req, res) => {
+  const health = await getHealthStatus();
+  return res.status(health.status === 'healthy' ? 200 : 503).json({ success: true, data: health });
 });
 
 // Mount /api/v1 modular REST routes
@@ -82,6 +99,7 @@ apiRouter.use('/payments', paymentRoutes);
 apiRouter.use('/delivery', deliveryRoutes);
 apiRouter.use('/returns', returnRoutes);
 apiRouter.use('/uploads', uploadRoutes);
+apiRouter.use('/inventory', inventoryRoutes);
 apiRouter.use('/admin', adminRoutes);
 
 app.use(config.apiPrefix, apiRouter);

@@ -22,8 +22,9 @@ export class OrderController {
       const result = await OrderService.listUserOrders(
         req.user.id,
         page ? parseInt(page, 10) : 1,
-        limit ? parseInt(limit, 10) : 20,
-        status
+        limit ? parseInt(limit, 10) : 50,
+        status,
+        req.user?.role || 'CUSTOMER'
       );
       return ApiResponse.success(res, result.orders, result.meta);
     } catch (err) {
@@ -52,6 +53,48 @@ export class OrderController {
         req.body.reason
       );
       return ApiResponse.success(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async updateStatus(req, res, next) {
+    try {
+      const { id } = req.params;
+      const { status } = req.body;
+
+      let normalizedStatus = String(status || '').toUpperCase();
+      if (normalizedStatus === 'PLACED') normalizedStatus = 'CONFIRMED';
+      if (normalizedStatus === 'PACKING') normalizedStatus = 'PACKED';
+      if (normalizedStatus === 'READY' || normalizedStatus === 'READY_FOR_PICKUP') normalizedStatus = 'ASSIGNED';
+      if (normalizedStatus === 'OPEN_BOX' || normalizedStatus === 'OPEN_BOX_INSPECTION') normalizedStatus = 'INSPECTING';
+
+      const existing = await prisma.order.findFirst({
+        where: {
+          OR: [{ id }, { orderNumber: id }],
+        },
+      });
+
+      if (!existing) {
+        return ApiResponse.error(res, 'Order not found', 404);
+      }
+
+      const updated = await prisma.order.update({
+        where: { id: existing.id },
+        data: { status: normalizedStatus },
+        include: {
+          items: true,
+          address: true,
+          serviceZone: true,
+          user: { select: { id: true, name: true, phone: true } },
+          deliveryAssignments: {
+            include: { partner: true },
+          },
+          inspection: true,
+        },
+      });
+
+      return ApiResponse.success(res, updated);
     } catch (err) {
       next(err);
     }

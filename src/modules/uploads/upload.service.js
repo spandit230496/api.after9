@@ -49,42 +49,45 @@ export class UploadService {
    */
   static async uploadImage(req, file) {
     if (isCloudinaryConfigured && file.buffer) {
-      return new Promise((resolve, reject) => {
-        const uploadStream = cloudinary.uploader.upload_stream(
-          {
-            folder: config.cloudinary.folder,
-            resource_type: 'image',
-            format: 'webp', // Auto-optimize to modern WebP
-            transformation: [{ quality: 'auto:good' }, { fetch_format: 'auto' }],
-          },
-          (error, result) => {
-            if (error) {
-              logger.error(`Cloudinary upload error: ${error.message}`);
-              return reject(ApiError.internal(`Cloudinary upload failed: ${error.message}`));
+      try {
+        const cloudinaryResult = await new Promise((resolve, reject) => {
+          const uploadStream = cloudinary.uploader.upload_stream(
+            {
+              folder: config.cloudinary.folder,
+              resource_type: 'image',
+              format: 'webp',
+              transformation: [{ quality: 'auto:good' }, { fetch_format: 'auto' }],
+            },
+            (error, result) => {
+              if (error) return reject(error);
+              resolve({
+                url: result.secure_url,
+                publicId: result.public_id,
+                format: result.format,
+                width: result.width,
+                height: result.height,
+                bytes: result.bytes,
+                provider: 'cloudinary',
+              });
             }
-            resolve({
-              url: result.secure_url,
-              publicId: result.public_id,
-              format: result.format,
-              width: result.width,
-              height: result.height,
-              bytes: result.bytes,
-              provider: 'cloudinary',
-            });
-          }
-        );
+          );
 
-        uploadStream.end(file.buffer);
-      });
+          uploadStream.end(file.buffer);
+        });
+
+        return cloudinaryResult;
+      } catch (err) {
+        logger.warn(`Cloudinary upload failed (${err.message}). Gracefully saving to local static storage instead.`);
+      }
     }
 
     // Local Disk Fallback
-    const host = req.get('host');
-    const protocol = req.protocol;
-    const filename = file.filename || `after9-${Date.now()}${path.extname(file.originalname)}`;
-    
-    // If memory storage was active but Cloudinary failed/not set, write buffer to disk
-    if (file.buffer && !file.filename) {
+    const host = req.get('host') || `localhost:${config.port || 5000}`;
+    const protocol = req.protocol || 'http';
+    const filename = file.filename || `after9-${Date.now()}${path.extname(file.originalname || '.jpg')}`;
+
+    // If memory storage was active, write buffer to local uploads directory
+    if (file.buffer) {
       const diskPath = path.join(config.upload.dir, filename);
       fs.writeFileSync(diskPath, file.buffer);
     }
@@ -93,8 +96,8 @@ export class UploadService {
     return {
       url: fileUrl,
       filename,
-      originalName: file.originalname,
-      mimeType: file.mimetype,
+      originalName: file.originalname || filename,
+      mimeType: file.mimetype || 'image/jpeg',
       size: file.size || file.buffer?.length || 0,
       provider: 'local',
     };

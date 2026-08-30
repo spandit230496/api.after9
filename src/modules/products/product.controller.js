@@ -49,7 +49,7 @@ export class ProductController {
 
   static async createProduct(req, res, next) {
     try {
-      const created = await prisma.product.create({ data: req.body });
+      const created = await ProductService.createProduct(req.body);
       return ApiResponse.created(res, created);
     } catch (err) {
       next(err);
@@ -58,10 +58,7 @@ export class ProductController {
 
   static async updateProduct(req, res, next) {
     try {
-      const updated = await prisma.product.update({
-        where: { id: req.params.id },
-        data: req.body,
-      });
+      const updated = await ProductService.updateProduct(req.params.id, req.body);
       return ApiResponse.success(res, updated);
     } catch (err) {
       next(err);
@@ -70,9 +67,7 @@ export class ProductController {
 
   static async deleteProduct(req, res, next) {
     try {
-      const deleted = await prisma.product.delete({
-        where: { id: req.params.id },
-      });
+      const deleted = await ProductService.deleteProduct(req.params.id);
       return ApiResponse.success(res, deleted);
     } catch (err) {
       next(err);

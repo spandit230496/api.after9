@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -211,7 +211,7 @@ model Product {
   slug        String           @unique
   description String?
   imageUrl    String
-  images      String[]         @default([])
+  images      Json?
   isNightDrop Boolean          @default(false)
   isFeatured  Boolean          @default(false)
   isActive    Boolean          @default(true)

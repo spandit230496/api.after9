@@ -7,5 +7,6 @@ const router = Router();
 
 router.post('/check', validate(checkServiceabilitySchema), ServiceZoneController.checkServiceability);
 router.get('/', ServiceZoneController.listZones);
+router.post('/', ServiceZoneController.createZone);
 
 export default router;

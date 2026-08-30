@@ -10,5 +10,8 @@ router.use(authenticate);
 
 router.get('/me', UserController.getMe);
 router.patch('/me', validate(updateProfileSchema), UserController.updateMe);
+router.get('/', UserController.listUsers);
+router.post('/', UserController.createUser);
+router.patch('/:id', UserController.updateUser);
 
 export default router;

@@ -2,8 +2,15 @@ import Joi from 'joi';
 
 export const createOrderSchema = {
   body: Joi.object({
-    addressId: Joi.string().uuid().required(),
-    paymentMethod: Joi.string().valid('ONLINE', 'COD', 'MOCK').default('ONLINE'),
+    addressId: Joi.string().allow('', null).optional(),
+    items: Joi.array().optional(),
+    total: Joi.number().optional(),
+    subtotal: Joi.number().optional(),
+    deliveryFee: Joi.number().optional(),
+    tip: Joi.number().optional(),
+    discount: Joi.number().optional(),
+    sector: Joi.string().allow('', null).optional(),
+    paymentMethod: Joi.string().allow('', null).default('ONLINE'),
     couponCode: Joi.string().allow('', null).optional(),
     notes: Joi.string().max(250).allow('', null).optional(),
   }),
